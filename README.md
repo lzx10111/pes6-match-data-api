@@ -1,4 +1,4 @@
-# pes6-match-data-api
+# PES 6 Match Data API
 
 A Lua memory-reading API for **Pro Evolution Soccer 6 (PES 6)** built for **Cheat Engine**. It reads match state, team lineups, player rosters, detailed match events, tactical heatmaps, and individual player statistics from process memory, exposing them both as native Lua tables and as a clean JSON string.
 
