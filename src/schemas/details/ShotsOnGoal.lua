@@ -14,7 +14,7 @@ ShotsOnGoal.__index = ShotsOnGoal
 setmetatable(ShotsOnGoal, { __index = Data })
 
 local shotsCountAddr = Address:create("pes6.exe+CD31F0", { 0 }, { 2 })
-local shotsArrayAddr = Address:create("pes6.exe+CD31F4", nil, nil)
+local shotsArrayAddr = Address:create("pes6.exe+CD31F4", nil, nil, 0, { 0 })
 
 ShotsOnGoal.home = TeamShotsOnGoal:new({
     address   = shotsArrayAddr,
