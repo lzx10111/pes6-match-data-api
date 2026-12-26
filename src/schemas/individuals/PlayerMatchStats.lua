@@ -11,6 +11,7 @@ local MatchPlayerFoulKicks = require("MatchPlayerFoulKicks")
 local MatchPlayerFouls = require("MatchPlayerFouls")
 local MatchPlayerPass = require("MatchPlayerPass")
 local MatchPlayerPassesCut = require("MatchPlayerPassesCut")
+local MatchPlayerPassBetweenPlayers = require("MatchPlayerPassBetweenPlayers")
 local MatchPlayerPossessionZone = require("MatchPlayerPossessionZone")
 local MatchPlayerScoreBoard = require("MatchPlayerScoreBoard")
 local MatchPlayerShotsOnGoal = require("MatchPlayerShotsOnGoal")
@@ -18,6 +19,8 @@ local MatchPlayerGoalkeeper = require("MatchPlayerGoalkeeper")
 
 ---@class PlayerMatchStats : Data
 ---@field baseAddress HexAddress Base hexadecimal memory address for the individual player's match statistics struct.
+---@field liveBaseAddress? HexAddress Optional hexadecimal memory address pointing to the player's `0x88`-byte live match struct.
+---@field totalPlayers? integer Total participating players in the team (`11 + totalSubstitutions`, capped at `18`).
 ---@field isGoalkeeper? boolean Optional flag; when `true`, initializes `matchGoalkeeper` statistics.
 ---@field matchGoalkeeper? MatchPlayerGoalkeeper Goalkeeper-specific statistics (only populated when `isGoalkeeper` is `true`).
 ---@field matchHeatmap MatchPlayerHeatmap 18-zone pitch heatmaps (play, shot, and possession zones).
@@ -27,6 +30,7 @@ local MatchPlayerGoalkeeper = require("MatchPlayerGoalkeeper")
 ---@field matchFoulKicks MatchPlayerFoulKicks Free kick breakdown (total, direct, indirect, passes, shots on goal).
 ---@field matchFouls MatchPlayerFouls Fouls committed, offsides, yellow cards, and red cards.
 ---@field matchPass MatchPlayerPass Passing statistics (total passes, crosses, completed passes).
+---@field matchPassBetweenPlayers? MatchPlayerPassBetweenPlayers Player-to-player completed pass connections (`liveBaseAddress + 0x4A`).
 ---@field matchPassesCut MatchPlayerPassesCut Opponent passes intercepted.
 ---@field matchPossessionZone MatchPlayerPossessionZone Individual ball possession counter.
 ---@field matchScoreBoard MatchPlayerScoreBoard Scoring and assist breakdown (open-play goals, total goals, penalties, free kicks, assists).
@@ -45,7 +49,25 @@ function PlayerMatchStats:new(o)
     setmetatable(o, self)
 
     if o.isGoalkeeper then
-        o.matchGoalkeeper = Address:build(MatchPlayerGoalkeeper, o.baseAddress, Math.multiples(1, 8), Math.replicate(1, 8), 38)
+        o.matchGoalkeeper = Address:build(MatchPlayerGoalkeeper, o.baseAddress, Math.multiples(1, 8),
+            Math.replicate(1, 8), 38)
+    end
+
+    if o.liveBaseAddress then
+        local count = o.totalPlayers or 11
+        local offsets = {}
+        for idx = 0, count - 1 do
+            offsets[#offsets + 1] = idx
+        end
+
+        o.matchPassBetweenPlayers = Address:build(
+            MatchPlayerPassBetweenPlayers,
+            o.liveBaseAddress,
+            offsets,
+            Math.replicate(1, count),
+            74
+        )
+        o.matchPassBetweenPlayers.totalPlayers = count
     end
 
     o.matchHeatmap = Address:build(MatchPlayerHeatmap, o.baseAddress, { 0, 18, 36 }, { 1, 1, 1 }, -58)
@@ -58,7 +80,8 @@ function PlayerMatchStats:new(o)
     o.matchPassesCut = Address:build(MatchPlayerPassesCut, o.baseAddress, { 0 }, { 1 }, 30)
     o.matchPossessionZone = Address:build(MatchPlayerPossessionZone, o.baseAddress, { 0 }, { 2 })
     o.matchScoreBoard = Address:build(MatchPlayerScoreBoard, o.baseAddress, { 0, 1, 2, 3, 4 }, { 1, 1, 1, 1, 1 }, 2)
-    o.matchShotsOnGoal = Address:build(MatchPlayerShotsOnGoal, o.baseAddress, { 0, 1, 2, 3, 4, 5, 6 }, { 1, 1, 1, 1, 1, 1, 1 }, 10)
+    o.matchShotsOnGoal = Address:build(MatchPlayerShotsOnGoal, o.baseAddress, { 0, 1, 2, 3, 4, 5, 6 },
+        { 1, 1, 1, 1, 1, 1, 1 }, 10)
 
     return o
 end

@@ -48,19 +48,31 @@ function TeamIndividualMatchDataList:getPlayersMatchStats()
         totalSubstitutions = Substitutions.away.totalSubstitutions
     end
 
-    local totalPlayers = 11 + totalSubstitutions
+    -- Resolver puntero base en vivo del equipo (pes6.exe+CC99AC: +0x00 home, +0x04 away)
+    local teamPtrOffset = (self.side == "away") and 4 or 0
+    local teamPtrsAddr = getAddress("pes6.exe+CC99AC")
+    local liveTeamBaseDec = (teamPtrsAddr and teamPtrsAddr ~= 0) and readInteger(teamPtrsAddr + teamPtrOffset) or 0
+    local liveTeamBaseHex = (liveTeamBaseDec and liveTeamBaseDec ~= 0) and string.format("%08X", liveTeamBaseDec) or nil
+
+    local totalPlayers = math.min(11 + totalSubstitutions, 18)
     local actualAddress = self.baseAddress
+    local actualLiveAddress = liveTeamBaseHex
     local arr = {}
 
     for i = 1, totalPlayers do
-        if i == 1 then
-            arr[i] = PlayerMatchStats:new({ baseAddress = actualAddress, isGoalkeeper = true })
-        else
-            arr[i] = PlayerMatchStats:new({ baseAddress = actualAddress })
-        end
+        arr[i] = PlayerMatchStats:new({
+            baseAddress     = actualAddress,
+            liveBaseAddress = actualLiveAddress,
+            totalPlayers    = totalPlayers,
+            isGoalkeeper    = (i == 1)
+        })
 
         arr[i]:setData()
         actualAddress = Address.add(actualAddress, 104)
+
+        if actualLiveAddress then
+            actualLiveAddress = Address.add(actualLiveAddress, 0x88) -- 136 bytes por jugador en tabla viva
+        end
     end
 
     return arr

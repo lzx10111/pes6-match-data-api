@@ -4314,6 +4314,57 @@ end
 return MatchPlayerPass
 end
 
+package.preload["MatchPlayerPassBetweenPlayers"] = function(...)
+---@diagnostic disable: duplicate-doc-field
+
+local Data = require("Data")
+
+---@class MatchPlayerPassBetweenPlayers : Data
+---@field address Address Memory address wrapper pointing to the player's pass-between-players array (`liveBase + 0x4A`).
+---@field totalPlayers integer Total participating players in the team (`11 + totalSubstitutions`).
+---@field passes table<integer, integer> Map of teammate participation index (`1..totalPlayers`) to completed passes count.
+---@field totalPasses integer Total completed passes distributed across teammates (matches `matchPass.successes`).
+---Represents individual player-to-player completed pass connections in PES 6.
+local MatchPlayerPassBetweenPlayers = {}
+MatchPlayerPassBetweenPlayers.__index = MatchPlayerPassBetweenPlayers
+
+setmetatable(MatchPlayerPassBetweenPlayers, { __index = Data })
+
+---Creates a new `MatchPlayerPassBetweenPlayers` instance.
+---@param o? table Optional initial table containing `address` and `totalPlayers`.
+---@return MatchPlayerPassBetweenPlayers
+function MatchPlayerPassBetweenPlayers:new(o)
+    o = o or {}
+    o.totalPlayers = o.totalPlayers or 11
+    o.passes = {}
+    o.totalPasses = 0
+    setmetatable(o, self)
+
+    return o
+end
+
+---@see Data.setData
+function MatchPlayerPassBetweenPlayers:setData()
+    self.passes = {}
+    self.totalPasses = 0
+
+    for targetIndex = 1, self.totalPlayers do
+        local count = self.address:readFieldByIndex(targetIndex) or 0
+        if count > 0 then
+            self.passes[targetIndex] = count
+            self.totalPasses = self.totalPasses + count
+        end
+    end
+end
+
+---@see Root.getSimpleName
+function MatchPlayerPassBetweenPlayers:getSimpleName()
+    return "MatchPlayerPassBetweenPlayers"
+end
+
+return MatchPlayerPassBetweenPlayers
+end
+
 package.preload["MatchPlayerPassesCut"] = function(...)
 ---@diagnostic disable: duplicate-doc-field
 
@@ -4670,6 +4721,7 @@ local MatchPlayerFoulKicks = require("MatchPlayerFoulKicks")
 local MatchPlayerFouls = require("MatchPlayerFouls")
 local MatchPlayerPass = require("MatchPlayerPass")
 local MatchPlayerPassesCut = require("MatchPlayerPassesCut")
+local MatchPlayerPassBetweenPlayers = require("MatchPlayerPassBetweenPlayers")
 local MatchPlayerPossessionZone = require("MatchPlayerPossessionZone")
 local MatchPlayerScoreBoard = require("MatchPlayerScoreBoard")
 local MatchPlayerShotsOnGoal = require("MatchPlayerShotsOnGoal")
@@ -4677,6 +4729,8 @@ local MatchPlayerGoalkeeper = require("MatchPlayerGoalkeeper")
 
 ---@class PlayerMatchStats : Data
 ---@field baseAddress HexAddress Base hexadecimal memory address for the individual player's match statistics struct.
+---@field liveBaseAddress? HexAddress Optional hexadecimal memory address pointing to the player's `0x88`-byte live match struct.
+---@field totalPlayers? integer Total participating players in the team (`11 + totalSubstitutions`, capped at `18`).
 ---@field isGoalkeeper? boolean Optional flag; when `true`, initializes `matchGoalkeeper` statistics.
 ---@field matchGoalkeeper? MatchPlayerGoalkeeper Goalkeeper-specific statistics (only populated when `isGoalkeeper` is `true`).
 ---@field matchHeatmap MatchPlayerHeatmap 18-zone pitch heatmaps (play, shot, and possession zones).
@@ -4686,6 +4740,7 @@ local MatchPlayerGoalkeeper = require("MatchPlayerGoalkeeper")
 ---@field matchFoulKicks MatchPlayerFoulKicks Free kick breakdown (total, direct, indirect, passes, shots on goal).
 ---@field matchFouls MatchPlayerFouls Fouls committed, offsides, yellow cards, and red cards.
 ---@field matchPass MatchPlayerPass Passing statistics (total passes, crosses, completed passes).
+---@field matchPassBetweenPlayers? MatchPlayerPassBetweenPlayers Player-to-player completed pass connections (`liveBaseAddress + 0x4A`).
 ---@field matchPassesCut MatchPlayerPassesCut Opponent passes intercepted.
 ---@field matchPossessionZone MatchPlayerPossessionZone Individual ball possession counter.
 ---@field matchScoreBoard MatchPlayerScoreBoard Scoring and assist breakdown (open-play goals, total goals, penalties, free kicks, assists).
@@ -4704,7 +4759,25 @@ function PlayerMatchStats:new(o)
     setmetatable(o, self)
 
     if o.isGoalkeeper then
-        o.matchGoalkeeper = Address:build(MatchPlayerGoalkeeper, o.baseAddress, Math.multiples(1, 8), Math.replicate(1, 8), 38)
+        o.matchGoalkeeper = Address:build(MatchPlayerGoalkeeper, o.baseAddress, Math.multiples(1, 8),
+            Math.replicate(1, 8), 38)
+    end
+
+    if o.liveBaseAddress then
+        local count = o.totalPlayers or 11
+        local offsets = {}
+        for idx = 0, count - 1 do
+            offsets[#offsets + 1] = idx
+        end
+
+        o.matchPassBetweenPlayers = Address:build(
+            MatchPlayerPassBetweenPlayers,
+            o.liveBaseAddress,
+            offsets,
+            Math.replicate(1, count),
+            74
+        )
+        o.matchPassBetweenPlayers.totalPlayers = count
     end
 
     o.matchHeatmap = Address:build(MatchPlayerHeatmap, o.baseAddress, { 0, 18, 36 }, { 1, 1, 1 }, -58)
@@ -4717,7 +4790,8 @@ function PlayerMatchStats:new(o)
     o.matchPassesCut = Address:build(MatchPlayerPassesCut, o.baseAddress, { 0 }, { 1 }, 30)
     o.matchPossessionZone = Address:build(MatchPlayerPossessionZone, o.baseAddress, { 0 }, { 2 })
     o.matchScoreBoard = Address:build(MatchPlayerScoreBoard, o.baseAddress, { 0, 1, 2, 3, 4 }, { 1, 1, 1, 1, 1 }, 2)
-    o.matchShotsOnGoal = Address:build(MatchPlayerShotsOnGoal, o.baseAddress, { 0, 1, 2, 3, 4, 5, 6 }, { 1, 1, 1, 1, 1, 1, 1 }, 10)
+    o.matchShotsOnGoal = Address:build(MatchPlayerShotsOnGoal, o.baseAddress, { 0, 1, 2, 3, 4, 5, 6 },
+        { 1, 1, 1, 1, 1, 1, 1 }, 10)
 
     return o
 end
@@ -4733,6 +4807,7 @@ function PlayerMatchStats:getSimpleName()
 end
 
 return PlayerMatchStats
+
 end
 
 package.preload["TeamIndividualMatchDataList"] = function(...)
@@ -4786,25 +4861,38 @@ function TeamIndividualMatchDataList:getPlayersMatchStats()
         totalSubstitutions = Substitutions.away.totalSubstitutions
     end
 
-    local totalPlayers = 11 + totalSubstitutions
+    -- Resolver puntero base en vivo del equipo (pes6.exe+CC99AC: +0x00 home, +0x04 away)
+    local teamPtrOffset = (self.side == "away") and 4 or 0
+    local teamPtrsAddr = getAddress("pes6.exe+CC99AC")
+    local liveTeamBaseDec = (teamPtrsAddr and teamPtrsAddr ~= 0) and readInteger(teamPtrsAddr + teamPtrOffset) or 0
+    local liveTeamBaseHex = (liveTeamBaseDec and liveTeamBaseDec ~= 0) and string.format("%08X", liveTeamBaseDec) or nil
+
+    local totalPlayers = math.min(11 + totalSubstitutions, 18)
     local actualAddress = self.baseAddress
+    local actualLiveAddress = liveTeamBaseHex
     local arr = {}
 
     for i = 1, totalPlayers do
-        if i == 1 then
-            arr[i] = PlayerMatchStats:new({ baseAddress = actualAddress, isGoalkeeper = true })
-        else
-            arr[i] = PlayerMatchStats:new({ baseAddress = actualAddress })
-        end
+        arr[i] = PlayerMatchStats:new({
+            baseAddress     = actualAddress,
+            liveBaseAddress = actualLiveAddress,
+            totalPlayers    = totalPlayers,
+            isGoalkeeper    = (i == 1)
+        })
 
         arr[i]:setData()
         actualAddress = Address.add(actualAddress, 104)
+
+        if actualLiveAddress then
+            actualLiveAddress = Address.add(actualLiveAddress, 0x88) -- 136 bytes por jugador en tabla viva
+        end
     end
 
     return arr
 end
 
 return TeamIndividualMatchDataList
+
 end
 
 package.preload["MatchSummaryStats"] = function(...)
