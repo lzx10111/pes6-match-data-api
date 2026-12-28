@@ -3339,7 +3339,7 @@ end
 ---Reads the flat array of goal counts per scorer (field index 3).
 ---@return integer[] goalCounts Number of goals scored by each corresponding player.
 function TeamGoalscorerList:getGoalCounts()
-    local address = self.address:addOffsetToAddress(2)
+    local address = self.address:addOffsetToAddress(3)
 
     if not address then
         return {}
